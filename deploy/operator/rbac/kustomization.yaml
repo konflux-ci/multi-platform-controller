@@ -9,6 +9,8 @@ resources:
 - sa.yaml
 - role.yaml
 - role_binding.yaml
+# Namespaced RoleBinding for operator-NS Secret get + ConfigMap access (Role is in role.yaml).
+- namespaced_role_binding.yaml
 # Scoped SA for provision TaskRuns: secrets/create only (tenant namespaces are dynamic).
 - provisioner_sa.yaml
 - provisioner_role.yaml

@@ -112,9 +112,13 @@ type ReconcileTaskRun struct {
 //+kubebuilder:rbac:groups="tekton.dev",resources=taskruns,verbs=create;delete;deletecollection;get;list;patch;update;watch
 //+kubebuilder:rbac:groups="tekton.dev",resources=taskruns/status,verbs=create;delete;deletecollection;get;list;patch;update;watch
 //+kubebuilder:rbac:groups="apiextensions.k8s.io",resources=customresourcedefinitions,verbs=get
-//+kubebuilder:rbac:groups="",resources=secrets,verbs=get;list;watch;create;update;patch;delete
-//+kubebuilder:rbac:groups="",resources=configmaps,verbs=get;list;watch
-//+kubebuilder:rbac:groups="",resources=pods,verbs=get;list;watch;create;update;patch;
+// Cluster-wide: ephemeral multi-platform-ssh-* Secrets in tenant namespaces (create/get/delete only).
+//+kubebuilder:rbac:groups="",resources=secrets,verbs=get;create;delete
+// Operator-namespace: SSH/cloud credential Secrets and host-config ConfigMap.
+//+kubebuilder:rbac:groups="",namespace=multi-platform-controller,resources=secrets,verbs=get
+//+kubebuilder:rbac:groups="",namespace=multi-platform-controller,resources=configmaps,verbs=get;list;watch
+// Annotate existing TaskRun pods only — no pod create.
+//+kubebuilder:rbac:groups="",resources=pods,verbs=get;list;watch;update;patch
 //+kubebuilder:rbac:groups="",resources=events,verbs=create;patch
 
 func newReconciler(mgr ctrl.Manager, operatorNamespace string) reconcile.Reconciler {

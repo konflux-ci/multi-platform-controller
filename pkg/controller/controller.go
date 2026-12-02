@@ -69,28 +69,31 @@ func NewManager(cfg *rest.Config, managerOptions ctrl.Options, controllerOptions
 	}
 	configMapSelector = configMapSelector.Add(*configMapLabels)
 
-	secretSelector := labels.NewSelector()
-	secretLabels, lerr := labels.NewRequirement(taskrun.MultiPlatformSecretLabel, selection.Exists, []string{})
-	if lerr != nil {
-		return nil, lerr
-	}
-	secretSelector = secretSelector.Add(*secretLabels)
-
 	podSelector := labels.NewSelector()
 	podLabels, lerr := labels.NewRequirement(TaskRunLabel, selection.Exists, []string{})
 	if lerr != nil {
 		return nil, lerr
 	}
 	podSelector = podSelector.Add(*podLabels)
+
+	operatorNamespace := os.Getenv("POD_NAMESPACE")
+	// Secrets are fetched/created/deleted by exact name only — no informer (avoids cluster-wide list/watch RBAC).
+	managerOptions.Client = client.Options{
+		Cache: &client.CacheOptions{
+			DisableFor: []client.Object{&v1.Secret{}},
+		},
+	}
 	managerOptions.Cache = cache.Options{
 		ByObject: map[client.Object]cache.ByObject{
 			&pipelinev1.TaskRun{}: {},
-			&v1.Secret{}:          {Label: secretSelector},
-			&v1.ConfigMap{}:       {Label: configMapSelector},
-			&v1.Pod{}:             {Label: podSelector},
+			&v1.ConfigMap{}: {
+				Namespaces: map[string]cache.Config{
+					operatorNamespace: {LabelSelector: configMapSelector},
+				},
+			},
+			&v1.Pod{}: {Label: podSelector},
 		},
 	}
-	operatorNamespace := os.Getenv("POD_NAMESPACE")
 	mgr, err = ctrl.NewManager(cfg, managerOptions)
 
 	if err != nil {
