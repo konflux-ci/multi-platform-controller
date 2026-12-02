@@ -1,22 +1,22 @@
 apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
 metadata:
-  name: manager-role
+  name: manager-namespaced-role
   namespace: multi-platform-controller
 rules:
   # SSH/cloud credential Secrets in the operator namespace (read by name).
   - apiGroups:
-      - ""
+    - ""
     resources:
-      - secrets
+    - secrets
     verbs:
-      - get
+    - get
   # host-config ConfigMap (and label-selected config) in the operator namespace.
   - apiGroups:
-      - ""
+    - ""
     resources:
-      - configmaps
+    - configmaps
     verbs:
-      - get
-      - list
-      - watch
+    - get
+    - list
+    - watch
