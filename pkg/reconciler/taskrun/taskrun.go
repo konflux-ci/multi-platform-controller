@@ -109,14 +109,14 @@ type ReconcileTaskRun struct {
 	cloudProviders           map[string]func(platform string, config map[string]string, systemNamespace string) cloud.CloudProvider
 }
 
-//+kubebuilder:rbac:groups="tekton.dev",resources=taskruns,verbs=create;delete;deletecollection;get;list;patch;update;watch
-//+kubebuilder:rbac:groups="tekton.dev",resources=taskruns/status,verbs=create;delete;deletecollection;get;list;patch;update;watch
-//+kubebuilder:rbac:groups="apiextensions.k8s.io",resources=customresourcedefinitions,verbs=get
 // Cluster-wide: ephemeral multi-platform-ssh-* Secrets in tenant namespaces (create/get/delete only).
-//+kubebuilder:rbac:groups="",resources=secrets,verbs=get;create;delete
 // Operator-namespace Secret get + ConfigMap access live in deploy/operator/rbac/namespaced_role.yaml
 // (kept out of kubebuilder markers so make manifests does not merge a Role into role.yaml).
 // Annotate existing TaskRun pods only — no pod create.
+//+kubebuilder:rbac:groups="tekton.dev",resources=taskruns,verbs=create;delete;deletecollection;get;list;patch;update;watch
+//+kubebuilder:rbac:groups="tekton.dev",resources=taskruns/status,verbs=create;delete;deletecollection;get;list;patch;update;watch
+//+kubebuilder:rbac:groups="apiextensions.k8s.io",resources=customresourcedefinitions,verbs=get
+//+kubebuilder:rbac:groups="",resources=secrets,verbs=get;create;delete
 //+kubebuilder:rbac:groups="",resources=pods,verbs=get;list;watch;update;patch
 //+kubebuilder:rbac:groups="",resources=events,verbs=create;patch
 
