@@ -9,10 +9,6 @@ resources:
 - sa.yaml
 - role.yaml
 - role_binding.yaml
-# Operator-namespace Role + RoleBinding (Secret get, ConfigMap get/list/watch).
-# Hand-maintained separately from role.yaml so make manifests only regenerates the ClusterRole.
-- namespaced_role.yaml
-- namespaced_role_binding.yaml
 # Scoped SA for provision TaskRuns: secrets/create only (tenant namespaces are dynamic).
 - provisioner_sa.yaml
 - provisioner_role.yaml
