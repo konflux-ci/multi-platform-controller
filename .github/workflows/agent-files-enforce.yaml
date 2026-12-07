@@ -2,10 +2,8 @@ name: Enforce Agent File Policy
 
 on:
   workflow_run:
-    workflows: ["Detect Agent File Changes"]
+    workflows: ["Detect Agent File Changes", "PR Label Trigger"]
     types: [completed]
-  pull_request_target:
-    types: [labeled, unlabeled]
 
 permissions: {}
 
@@ -15,7 +13,7 @@ env:
 jobs:
   resolve-pr:
     name: Resolve PR number
-    if: github.event_name == 'workflow_run' && github.event.workflow_run.event != 'merge_group'
+    if: github.event.workflow_run.event != 'merge_group'
     runs-on: ubuntu-latest
     permissions:
       pull-requests: read
@@ -48,7 +46,9 @@ jobs:
 
   label-protected-changes:
     name: Label PR when protected agent files change
-    if: github.event_name == 'workflow_run'
+    # Only for detect runs — label-trigger runs have no fresh artifact, and the
+    # fail-closed logic below would wrongly add the review label without one.
+    if: github.event.workflow_run.name == 'Detect Agent File Changes'
     needs: resolve-pr
     runs-on: ubuntu-latest
     permissions:
@@ -74,7 +74,8 @@ jobs:
             });
             const workflowPaths = [
               '.github/workflows/agent-files-detect.yaml',
-              '.github/workflows/agent-files-enforce.yaml'
+              '.github/workflows/agent-files-enforce.yaml',
+              '.github/workflows/pr-label-trigger.yaml'
             ];
             const changed = files.some(f =>
               workflowPaths.includes(f.filename) ||
@@ -270,7 +271,7 @@ jobs:
                 });
               } catch (e) {
                 if (e.status === 404) {
-                  core.setFailed(`Label '${label}' does not exist in this repository. Please create it manually with color e11d48 and description: "PR modifies protected agent config files — requires CODEOWNERS review"`);
+                  core.setFailed(`Label '${label}' does not exist in this repository. Please create it manually with color e11d48 and description: "PR modifies protected agent config files — requires write-access review"`);
                 } else {
                   core.setFailed(`Failed to add label '${label}': ${e.message}`);
                 }
@@ -306,8 +307,8 @@ jobs:
 
   block-on-label:
     name: Block PR if review label is present
-    # Only run for workflow_run or our specific label — skip unrelated label events (lgtm, approved, etc.)
-    if: always() && (github.event_name == 'workflow_run' || github.event.label.name == 'agent-config-review-required')
+    # Always run for detect (fail closed); for label-trigger only if the relay succeeded (skipped for unrelated labels)
+    if: always() && (github.event.workflow_run.name == 'Detect Agent File Changes' || github.event.workflow_run.conclusion == 'success')
     permissions:
       statuses: write
       pull-requests: read
@@ -322,21 +323,18 @@ jobs:
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         with:
           script: |
-            if (context.eventName === 'workflow_run') {
-              const resolved = process.env.RESOLVE_PR_NUMBER;
-              if (resolved) {
-                core.setOutput('number', resolved);
-              } else {
-                core.info('No PR number from resolve-pr — skipping label check.');
-              }
+            const resolved = process.env.RESOLVE_PR_NUMBER;
+            if (resolved) {
+              core.setOutput('number', resolved);
             } else {
-              core.setOutput('number', context.issue.number.toString());
+              core.info('No PR number from resolve-pr — skipping label check.');
             }
 
       - name: Evaluate policy and post commit status
         if: steps.pr.outputs.number
         env:
           PR_NUMBER: ${{ steps.pr.outputs.number }}
+          TRIGGER_NAME: ${{ github.event.workflow_run.name }}
           LABEL_JOB_RESULT: ${{ needs.label-protected-changes.result }}
           LABEL_ACTION: ${{ needs.label-protected-changes.outputs.label_action }}
           FRESH: ${{ needs.label-protected-changes.outputs.fresh }}
@@ -348,11 +346,11 @@ jobs:
             const prNumber = parseInt(process.env.PR_NUMBER, 10);
             const statusContext = 'Agent File Policy';
 
-            // For workflow_run events, bind status to the analyzed SHA (workflow_run.head_sha),
+            // Detect runs: bind status to the analyzed SHA (workflow_run.head_sha),
             // not a re-fetched pr.head.sha which may have changed since detection ran.
-            // For pull_request_target events (label changes), fetch current head.
+            // Label-trigger runs: fetch the current head.
             let targetSha;
-            if (context.eventName === 'workflow_run') {
+            if (process.env.TRIGGER_NAME === 'Detect Agent File Changes') {
               targetSha = process.env.WORKFLOW_RUN_HEAD_SHA;
 
               // Skip stale runs: artifact analyzed a different commit than PR's current head.
@@ -379,7 +377,7 @@ jobs:
                 return;
               }
             } else {
-              // pull_request_target event: fetch current head for label-triggered re-evaluation
+              // Label-trigger run: fetch current head for label-triggered re-evaluation
               const pr = await github.rest.pulls.get({
                 owner: context.repo.owner,
                 repo: context.repo.repo,
@@ -407,7 +405,7 @@ jobs:
               core.setFailed(
                 `PR has '${label}' label. A reviewer with write access must review the agent config changes and remove this label before merging.`
               );
-            } else if (context.eventName === 'workflow_run' && process.env.LABEL_ACTION === 'add') {
+            } else if (process.env.TRIGGER_NAME === 'Detect Agent File Changes' && process.env.LABEL_ACTION === 'add') {
               // We intended to add the label but it isn't present — the add step failed.
               // (A legitimate approved PR reads as 'neutral'/'remove', not 'add', so it is
               // not blocked here.)
