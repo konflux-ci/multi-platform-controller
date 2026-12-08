@@ -313,6 +313,7 @@ jobs:
       statuses: write
       pull-requests: read
       issues: read
+      actions: read
     needs: [resolve-pr, label-protected-changes]
     runs-on: ubuntu-latest
     steps:
@@ -418,6 +419,69 @@ jobs:
                 description: 'Protected changes detected but label was not applied. Blocking PR.',
               });
               core.setFailed('Protected agent file changes were detected but the review label could not be applied. Blocking the PR.');
+            } else if (process.env.TRIGGER_NAME !== 'Detect Agent File Changes') {
+              // Anti-spoof gate: relay conclusions are attacker-influenceable.
+              // Post success only if the review label was removed after the
+              // latest detect run for this SHA completed (label events are
+              // write-access-only and cannot be forged).
+              try {
+                const { data: detectRuns } = await github.rest.actions.listWorkflowRuns({
+                  owner: context.repo.owner,
+                  repo: context.repo.repo,
+                  workflow_id: 'agent-files-detect.yaml',
+                  head_sha: targetSha,
+                  status: 'completed',
+                  per_page: 1,
+                });
+                const detectDone = detectRuns.workflow_runs[0]?.updated_at;
+                if (!detectDone) {
+                  console.log('Skipping success status: no completed detect run for this SHA.');
+                  return;
+                }
+
+                // Last review-label event must be a removal newer than that.
+                const events = await github.paginate(github.rest.issues.listEvents, {
+                  owner: context.repo.owner,
+                  repo: context.repo.repo,
+                  issue_number: prNumber,
+                  per_page: 100,
+                });
+                const last = events.filter(e => e.label?.name === label).pop();
+                if (!last || last.event !== 'unlabeled' || last.created_at <= detectDone) {
+                  console.log('Skipping success status: no post-detection label removal for this SHA.');
+                  return;
+                }
+              } catch (e) {
+                console.log(`Gate lookup failed (${e.message}) — not posting success.`);
+                return;
+              }
+              // Re-read labels after the lookup: a concurrent run may have
+              // re-added the label while we were querying.
+              const reLabels = await github.rest.issues.listLabelsOnIssue({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: prNumber,
+              });
+              if (reLabels.data.some(l => l.name === label)) {
+                await github.rest.repos.createCommitStatus({
+                  owner: context.repo.owner,
+                  repo: context.repo.repo,
+                  sha: targetSha,
+                  state: 'failure',
+                  context: statusContext,
+                  description: `PR has '${label}' label — write-access review required.`,
+                });
+                core.setFailed(`PR has '${label}' label. A reviewer with write access must review the agent config changes and remove this label before merging.`);
+                return;
+              }
+              await github.rest.repos.createCommitStatus({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                sha: targetSha,
+                state: 'success',
+                context: statusContext,
+                description: 'No agent config review required.',
+              });
             } else {
               await github.rest.repos.createCommitStatus({
                 owner: context.repo.owner,
