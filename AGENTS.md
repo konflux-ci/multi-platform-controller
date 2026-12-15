@@ -55,6 +55,12 @@ Watches TaskRuns, provisions hosts via AWS/IBM Cloud, and manages SSH credential
   branch. Keep that list in sync
   with https://github.com/orgs/konflux-ci/teams/infrastructure.
   If e2e was skipped on the PR but fails after merge, fix immediately — main must stay green.
+- **ClusterRole is intentional — do not split into namespaced Roles** — The controller operates
+  across tenant namespaces (reading Secrets, patching TaskRuns, annotating Pods). The `manager-role`
+  ClusterRole provides this cross-namespace access. Splitting it into namespace-scoped Roles would
+  break tenant-namespace operations. The informer cache is already scoped via label selectors
+  (`MultiPlatformSecretLabel` in `pkg/controller/controller.go`) — RBAC-based scoping is redundant
+  and would disable the cache for cross-namespace resources, causing a performance regression.
 - **Constants are split across two files** — `pkg/reconciler/taskrun/taskrun.go` has `SecretPrefix`,
   `ConfigMapLabel`, `MultiPlatformSecretLabel`, `FailedHosts`, `CloudInstanceId`;
   `pkg/constant/constant.go` has `AssignedHost`, `TargetPlatformLabel`, `WaitingForPlatformLabel`.
