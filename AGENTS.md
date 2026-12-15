@@ -55,6 +55,13 @@ Watches TaskRuns, provisions hosts via AWS/IBM Cloud, and manages SSH credential
   branch. Keep that list in sync
   with https://github.com/orgs/konflux-ci/teams/infrastructure.
   If e2e was skipped on the PR but fails after merge, fix immediately — main must stay green.
+- **SSM-based AMI configs require IAM policy updates** — deploy overlay configs can use
+  `resolve:ssm:` prefixed values in the `ami` field (e.g.,
+  `resolve:ssm:/aws/service/ami-windows-latest/Windows_Server-2025-English-Core-Base`).
+  EC2 resolves these at launch time via SSM Parameter Store, but the launching IAM role
+  must have `ssm:GetParameters` permission. When reviewing config changes that introduce
+  SSM parameters, verify IAM policies before merging — missing permissions cause E2E
+  failures. See `skills/developer-guide.md` (SSM Parameter Resolution) for details.
 - **Constants are split across two files** — `pkg/reconciler/taskrun/taskrun.go` has `SecretPrefix`,
   `ConfigMapLabel`, `MultiPlatformSecretLabel`, `FailedHosts`, `CloudInstanceId`;
   `pkg/constant/constant.go` has `AssignedHost`, `TargetPlatformLabel`, `WaitingForPlatformLabel`.
